@@ -1,0 +1,198 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'alhashmqasm632@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidSeatList(seats, maxItems) {
+      return seats is list &&
+        seats.size() <= maxItems &&
+        (seats.size() == 0 || (seats[0] is int && seats[0] >= 1 && seats[0] <= 120));
+    }
+
+    function isValidTripFields(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isValidOptionalString(data.destination, 100) &&
+        isValidOptionalString(data.hotelName, 100) &&
+        isValidOptionalString(data.date, 20) &&
+        data.busCapacity is int && data.busCapacity >= 1 && data.busCapacity <= 120 &&
+        data.roomCapacity is int && data.roomCapacity >= 1 && data.roomCapacity <= 30 &&
+        isValidSeatList(data.takenSeats, 120) &&
+        data.isOpen is bool &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTripCreate(data) {
+      return data.keys().hasAll([
+          'title', 'destination', 'hotelName', 'date',
+          'busCapacity', 'roomCapacity', 'takenSeats',
+          'isOpen', 'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'destination', 'hotelName', 'date',
+          'busCapacity', 'roomCapacity', 'takenSeats',
+          'isOpen', 'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTripFields(data) &&
+        data.ownerUid == request.auth.uid &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidTripUpdate(data) {
+      return isValidTripFields(data) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidFirstTraveler(travelers) {
+      return travelers is list &&
+        travelers.size() >= 1 &&
+        travelers.size() <= 20 &&
+        travelers[0] is map &&
+        travelers[0].keys().hasAll(['name', 'nationalId', 'phone']) &&
+        travelers[0].keys().hasOnly(['name', 'nationalId', 'phone']) &&
+        travelers[0].name is string && travelers[0].name.size() >= 1 && travelers[0].name.size() <= 100 &&
+        travelers[0].nationalId is string && travelers[0].nationalId.size() <= 30 &&
+        travelers[0].phone is string && travelers[0].phone.size() <= 30;
+    }
+
+    function isValidRegistrationFields(data, tripId) {
+      return isValidId(data.tripId) && data.tripId == tripId &&
+        data.primaryName is string && data.primaryName.size() >= 1 && data.primaryName.size() <= 100 &&
+        isValidOptionalString(data.primaryNationalId, 30) &&
+        isValidOptionalString(data.contactPhone, 30) &&
+        data.peopleCount is int && data.peopleCount >= 1 && data.peopleCount <= 20 &&
+        data.roomsCount is int && data.roomsCount >= 0 && data.roomsCount <= 10 &&
+        data.busSeatsCount is int && data.busSeatsCount >= 1 && data.busSeatsCount <= 20 &&
+        data.seatMode is string && data.seatMode in ['random', 'selected'] &&
+        isValidSeatList(data.selectedSeats, 20) &&
+        (data.seatMode == 'random' || data.selectedSeats.size() > 0) &&
+        isValidFirstTraveler(data.travelers) &&
+        isValidOptionalString(data.notes, 300) &&
+        data.status is string && data.status in ['pending', 'accepted', 'rejected'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRegistrationCreate(data, tripId) {
+      return data.keys().hasAll([
+          'tripId', 'primaryName', 'primaryNationalId', 'contactPhone',
+          'peopleCount', 'roomsCount', 'busSeatsCount', 'seatMode',
+          'selectedSeats', 'travelers', 'notes', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tripId', 'primaryName', 'primaryNationalId', 'contactPhone',
+          'peopleCount', 'roomsCount', 'busSeatsCount', 'seatMode',
+          'selectedSeats', 'travelers', 'notes', 'status', 'createdAt'
+        ]) &&
+        isValidRegistrationFields(data, tripId) &&
+        data.status == 'pending' &&
+        data.createdAt == request.time;
+    }
+
+    function isValidRegistrationUpdate(data, tripId) {
+      return isValidRegistrationFields(data, tripId);
+    }
+
+    function isTripOwner(tripId) {
+      return exists(/databases/$(database)/documents/trips/$(tripId)) &&
+        get(/databases/$(database)/documents/trips/$(tripId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isTripOpen(tripId) {
+      return exists(/databases/$(database)/documents/trips/$(tripId)) &&
+        get(/databases/$(database)/documents/trips/$(tripId)).data.isOpen == true;
+    }
+
+    match /trips/{tripId} {
+      allow get: if isValidId(tripId) && (
+        existing().isOpen == true ||
+        (isVerified() && (existing().ownerUid == request.auth.uid || isAdmin()))
+      );
+
+      allow list: if existing().isOpen == true ||
+        (isVerified() && (existing().ownerUid == request.auth.uid || isAdmin()));
+
+      allow create: if isVerified() &&
+        isValidId(tripId) &&
+        isValidTripCreate(incoming());
+
+      allow update: if isVerified() &&
+        isValidId(tripId) &&
+        isValidTripUpdate(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'destination', 'hotelName', 'date',
+          'busCapacity', 'roomCapacity', 'takenSeats', 'isOpen', 'updatedAt'
+        ]) &&
+        (existing().ownerUid == request.auth.uid || isAdmin());
+
+      allow delete: if isVerified() &&
+        isValidId(tripId) &&
+        (existing().ownerUid == request.auth.uid || isAdmin());
+
+      match /registrations/{registrationId} {
+        allow get: if isVerified() &&
+          isValidId(tripId) &&
+          isValidId(registrationId) &&
+          (isAdmin() || isTripOwner(tripId));
+
+        allow list: if isVerified() &&
+          (isAdmin() || isTripOwner(tripId));
+
+        // Public visitors can submit registration requests only to existing open trips
+        allow create: if isValidId(tripId) &&
+          isValidId(registrationId) &&
+          isValidRegistrationCreate(incoming(), tripId) &&
+          isTripOpen(tripId);
+
+        allow update: if isVerified() &&
+          isValidId(tripId) &&
+          isValidId(registrationId) &&
+          isValidRegistrationUpdate(incoming(), tripId) &&
+          incoming().tripId == existing().tripId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+          (isAdmin() || (isTripOwner(tripId) && existing().status == 'pending'));
+
+        allow delete: if isVerified() &&
+          isValidId(tripId) &&
+          isValidId(registrationId) &&
+          (isAdmin() || isTripOwner(tripId));
+      }
+    }
+  }
+}

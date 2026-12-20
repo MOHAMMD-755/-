@@ -1,0 +1,6 @@
+{
+  "name": "مسار - منظم كشوفات الباص والسكن",
+  "description": "أداة لإدارة بيانات الأشخاص وتوزيعهم تلقائياً في كشوفات الباصات والسكن مع معاينة وطباعة بصيغة PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

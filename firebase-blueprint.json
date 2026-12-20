@@ -1,0 +1,173 @@
+{
+  "entities": {
+    "Trip": {
+      "title": "Trip",
+      "description": "Public trip metadata for visitor self-registration. Contains no traveler PII.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display title of the trip."
+        },
+        "destination": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Destination city or location."
+        },
+        "hotelName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional hotel or housing name."
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "ISO date string (YYYY-MM-DD) or empty."
+        },
+        "busCapacity": {
+          "type": "integer",
+          "description": "Total seats per bus (1..120)."
+        },
+        "roomCapacity": {
+          "type": "integer",
+          "description": "Default guests per room (1..30)."
+        },
+        "takenSeats": {
+          "type": "array",
+          "description": "Bounded list (max 120) of seat numbers already reserved on the bus."
+        },
+        "isOpen": {
+          "type": "boolean",
+          "description": "Whether visitors can currently view and register for this trip."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the organizer who owns this trip."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "destination",
+        "hotelName",
+        "date",
+        "busCapacity",
+        "roomCapacity",
+        "takenSeats",
+        "isOpen",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Visitor self-registration submission containing PII. Write-only for public visitors on open trips; read/update/delete restricted strictly to trip owner.",
+      "type": "object",
+      "properties": {
+        "tripId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent trip document ID."
+        },
+        "primaryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Name of the primary registrant."
+        },
+        "primaryNationalId": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "National ID of the primary registrant."
+        },
+        "contactPhone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Contact mobile number."
+        },
+        "peopleCount": {
+          "type": "integer",
+          "description": "Number of travelers in this registration (1..20)."
+        },
+        "roomsCount": {
+          "type": "integer",
+          "description": "Number of housing rooms requested (0..10)."
+        },
+        "busSeatsCount": {
+          "type": "integer",
+          "description": "Number of bus seats requested (1..20)."
+        },
+        "seatMode": {
+          "type": "string",
+          "enum": ["random", "selected"],
+          "description": "Whether seats are assigned randomly or manually selected."
+        },
+        "selectedSeats": {
+          "type": "array",
+          "description": "Bounded list (max 20) of chosen seat numbers (1..120)."
+        },
+        "travelers": {
+          "type": "array",
+          "description": "Bounded list (1..20) of traveler objects ({ name, nationalId, phone })."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional notes from the visitor."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "rejected"],
+          "description": "Processing status controlled by the organizer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server submission timestamp."
+        }
+      },
+      "required": [
+        "tripId",
+        "primaryName",
+        "primaryNationalId",
+        "contactPhone",
+        "peopleCount",
+        "roomsCount",
+        "busSeatsCount",
+        "seatMode",
+        "selectedSeats",
+        "travelers",
+        "notes",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Publicly readable trip catalog (when isOpen == true) managed exclusively by the trip owner."
+    },
+    "/trips/{tripId}/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Visitor registration submissions. Anyone can create on an open trip; only the trip owner can read, list, update status, or delete."
+    }
+  }
+}
