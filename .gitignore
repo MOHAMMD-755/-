@@ -8,3 +8,6 @@ coverage/
 !.env.example
 .data/
 
+
+# Local Netlify folder
+.netlify

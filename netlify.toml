@@ -1,0 +1,12 @@
+[build]
+  command = "bun run build"
+  publish = "dist"
+
+[functions]
+  directory = "netlify/functions"
+
+# Local development: run Vite directly; the API is served by Netlify Functions.
+[dev]
+  command = "npx vite --port 5173"
+  targetPort = 5173
+  port = 8889
